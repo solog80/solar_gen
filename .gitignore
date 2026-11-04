@@ -1,5 +1,6 @@
 # Binary executables
 server
+server_test
 *.exe
 *.out
 
@@ -9,6 +10,8 @@ frontend/dist/
 
 # Local Environment & Credentials
 .env
+.env.local
+config.json
 pkg/felicity/config.json
 .felicity_solar/
 
@@ -16,3 +19,5 @@ pkg/felicity/config.json
 .DS_Store
 .wrangler/
 scratch/
+.vercel
+.env*.local

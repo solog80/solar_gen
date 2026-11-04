@@ -155,7 +155,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onLoginSuccess }) => {
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
           </div>
 
-          <div className="grid grid-cols-3 gap-2 font-mono text-[10px]">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[10px]">
             <button
               onClick={() => handleQuickFill('solo', 'solo2026')}
               className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 text-emerald-300 text-center transition"
@@ -170,6 +170,14 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onLoginSuccess }) => {
             >
               <div className="font-bold">saltmedia</div>
               <div className="text-gray-400 text-[9px]">Salt Media</div>
+            </button>
+
+            <button
+              onClick={() => handleQuickFill('omoro', 'omoro2026')}
+              className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 text-amber-300 text-center transition"
+            >
+              <div className="font-bold">omoro</div>
+              <div className="text-gray-400 text-[9px]">Omoro Premier</div>
             </button>
 
             <button

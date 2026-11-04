@@ -779,6 +779,7 @@ func (c *Client) GetTelemetry() TelemetryResponse {
 						PvCurrentA:      devPVCurrent,
 						LoadPowerW:      devLoad,
 						LoadCurrentA:    devLoadCurrent,
+						LoadVoltageV:    devLoadVolt,
 						BatterySoc:      devSoc,
 						BatterySocValid: devSocValid,
 						BatteryPowerW:   devBatPower,
@@ -786,6 +787,7 @@ func (c *Client) GetTelemetry() TelemetryResponse {
 						BatteryVoltageV: devBatVolt,
 						GridPowerW:      devGridPower,
 						GridVoltageV:    devGridVolt,
+						TemperatureC:    devTemp,
 						CollectorSN:     dev.CollectorSN,
 						FirmwareVersion: dev.ModuleVersion,
 						PlantName:       dev.PlantName,
@@ -1116,53 +1118,111 @@ func parseFloat(v interface{}) float64 {
 	return 0.0
 }
 
-func FilterTelemetryByPlant(t TelemetryResponse, plantFilter string) TelemetryResponse {
-	if plantFilter == "" || strings.EqualFold(plantFilter, "all") {
-		return t
-	}
-
-	var filtered []DeviceItem
+func recomputeAggregates(t *TelemetryResponse, devices []DeviceItem) {
 	totalPV := 0.0
+	totalPVCurrent := 0.0
+	var pvVoltList []float64
+	var loadVoltList []float64
+	var gridVoltList []float64
+	var batVoltList []float64
 	totalLoad := 0.0
 	totalBatPower := 0.0
 	totalGridPower := 0.0
+	maxTemp := 0.0
 	var maxBPSoc float64
 	var bpSocList []float64
 	var socList []float64
 
-	for _, dev := range t.Devices {
-		if strings.EqualFold(dev.PlantName, plantFilter) ||
-			strings.Contains(strings.ToLower(dev.PlantName), strings.ToLower(plantFilter)) ||
-			strings.Contains(strings.ToLower(dev.Alias), strings.ToLower(plantFilter)) {
-			filtered = append(filtered, dev)
+	for _, dev := range devices {
+		if dev.Type != "BP" {
 			totalPV += dev.PvPowerW
 			totalLoad += dev.LoadPowerW
 			totalBatPower += dev.BatteryPowerW
 			totalGridPower += dev.GridPowerW
-			if dev.BatterySocValid {
-				socList = append(socList, dev.BatterySoc)
-				if dev.Type == "BP" {
-					bpSocList = append(bpSocList, dev.BatterySoc)
-					if dev.BatterySoc > maxBPSoc {
-						maxBPSoc = dev.BatterySoc
-					}
-				} else if dev.Type == "OG" || dev.Type == "HY" {
-					bpSocList = append(bpSocList, dev.BatterySoc)
+			totalPVCurrent += dev.PvCurrentA
+			if dev.PvVoltageV > 0 {
+				pvVoltList = append(pvVoltList, dev.PvVoltageV)
+			}
+			if dev.LoadVoltageV > 0 {
+				loadVoltList = append(loadVoltList, dev.LoadVoltageV)
+			}
+			if dev.GridVoltageV > 0 {
+				gridVoltList = append(gridVoltList, dev.GridVoltageV)
+			}
+		}
+		if dev.BatteryVoltageV > 0 {
+			batVoltList = append(batVoltList, dev.BatteryVoltageV)
+		}
+		if dev.TemperatureC > maxTemp {
+			maxTemp = dev.TemperatureC
+		}
+		if dev.BatterySocValid {
+			socList = append(socList, dev.BatterySoc)
+			if dev.Type == "BP" {
+				bpSocList = append(bpSocList, dev.BatterySoc)
+				if dev.BatterySoc > maxBPSoc {
+					maxBPSoc = dev.BatterySoc
 				}
+			} else if dev.Type == "OG" || dev.Type == "HY" {
+				bpSocList = append(bpSocList, dev.BatterySoc)
 			}
 		}
 	}
 
-	if len(filtered) == 0 {
-		return t
+	t.Devices = devices
+	t.PlantInfo.TotalDevices = len(devices)
+	t.Solar.PowerW = math.Round(totalPV*10) / 10
+	t.Solar.CurrentA = math.Round(totalPVCurrent*10) / 10
+	if len(pvVoltList) > 0 {
+		sum := 0.0
+		for _, v := range pvVoltList {
+			sum += v
+		}
+		t.Solar.VoltageV = math.Round((sum/float64(len(pvVoltList)))*10) / 10
+	} else {
+		t.Solar.VoltageV = 0
 	}
 
-	t.Devices = filtered
-	t.PlantInfo.Name = plantFilter
-	t.PlantInfo.TotalDevices = len(filtered)
-	t.Solar.PowerW = totalPV
-	t.Load.PowerW = totalLoad
-	t.Grid.PowerW = totalGridPower
+	t.Load.PowerW = math.Round(totalLoad*10) / 10
+	if len(loadVoltList) > 0 {
+		sum := 0.0
+		for _, v := range loadVoltList {
+			sum += v
+		}
+		t.Load.VoltageV = math.Round((sum/float64(len(loadVoltList)))*10) / 10
+	} else {
+		t.Load.VoltageV = 0
+	}
+
+	t.Grid.PowerW = math.Round(totalGridPower*10) / 10
+	if len(gridVoltList) > 0 {
+		sum := 0.0
+		for _, v := range gridVoltList {
+			sum += v
+		}
+		t.Grid.VoltageV = math.Round((sum/float64(len(gridVoltList)))*10) / 10
+	} else {
+		t.Grid.VoltageV = 0
+	}
+	if t.Grid.VoltageV > 90.0 || t.Grid.PowerW > 0 {
+		t.Grid.Status = "Connected"
+	} else {
+		t.Grid.Status = "Disconnected"
+	}
+
+	if len(batVoltList) > 0 {
+		sum := 0.0
+		for _, v := range batVoltList {
+			sum += v
+		}
+		t.Battery.VoltageV = math.Round((sum/float64(len(batVoltList)))*100) / 100
+	} else {
+		t.Battery.VoltageV = 0
+	}
+
+	if maxTemp > 0 {
+		t.System.InverterTempC = maxTemp
+	}
 
 	if math.Abs(totalBatPower) > 10.0 {
 		t.Battery.PowerW = math.Round(totalBatPower*10) / 10
@@ -1186,7 +1246,7 @@ func FilterTelemetryByPlant(t TelemetryResponse, plantFilter string) TelemetryRe
 	}
 
 	var primaryBPSoc float64
-	for _, dev := range filtered {
+	for _, dev := range devices {
 		if dev.Type == "BP" && dev.BatterySocValid {
 			if primaryBPSoc == 0 || strings.Contains(strings.ToLower(dev.Alias), "1") {
 				primaryBPSoc = dev.BatterySoc
@@ -1218,6 +1278,60 @@ func FilterTelemetryByPlant(t TelemetryResponse, plantFilter string) TelemetryRe
 		socValid = true
 	}
 	t.Battery.SocValid = socValid
+}
 
+// MergeAdditionalDevices appends external devices (such as the Omoro Delta ORION system) into a TelemetryResponse and updates overall aggregates.
+func MergeAdditionalDevices(t TelemetryResponse, extra ...DeviceItem) TelemetryResponse {
+	if len(extra) == 0 {
+		return t
+	}
+	combined := append([]DeviceItem{}, t.Devices...)
+	combined = append(combined, extra...)
+	recomputeAggregates(&t, combined)
+	t.PlantInfo.Name = "All Solar Plants"
+	return t
+}
+
+func MatchesPlantFilter(dev DeviceItem, plantFilter string) bool {
+	if plantFilter == "" || strings.EqualFold(plantFilter, "all") {
+		return true
+	}
+
+	pfLower := strings.ToLower(strings.TrimSpace(plantFilter))
+	pNameLower := strings.ToLower(dev.PlantName)
+	aliasLower := strings.ToLower(dev.Alias)
+
+	switch {
+	case strings.Contains(pfLower, "mutungo"):
+		return strings.Contains(aliasLower, "mutungo")
+	case strings.Contains(pfLower, "luzira"):
+		return strings.Contains(aliasLower, "luzira")
+	case strings.Contains(pfLower, "omoro") || strings.Contains(pfLower, "delta"):
+		return strings.Contains(pNameLower, "omoro") || strings.Contains(aliasLower, "omoro") || strings.Contains(aliasLower, "delta") || dev.SN == "220000000001013543"
+	case strings.Contains(pfLower, "salt") || strings.Contains(pfLower, "mubende"):
+		return strings.Contains(pNameLower, "salt") || strings.Contains(aliasLower, "mubende") || strings.Contains(aliasLower, "salt")
+	case strings.Contains(pfLower, "solo"):
+		return strings.Contains(pNameLower, "solo") || strings.Contains(aliasLower, "mutungo") || strings.Contains(aliasLower, "luzira")
+	default:
+		return strings.EqualFold(dev.PlantName, plantFilter) ||
+			strings.Contains(pNameLower, pfLower) ||
+			strings.Contains(aliasLower, pfLower)
+	}
+}
+
+func FilterTelemetryByPlant(t TelemetryResponse, plantFilter string) TelemetryResponse {
+	if plantFilter == "" || strings.EqualFold(plantFilter, "all") {
+		return t
+	}
+
+	filtered := make([]DeviceItem, 0)
+	for _, dev := range t.Devices {
+		if MatchesPlantFilter(dev, plantFilter) {
+			filtered = append(filtered, dev)
+		}
+	}
+
+	recomputeAggregates(&t, filtered)
+	t.PlantInfo.Name = plantFilter
 	return t
 }

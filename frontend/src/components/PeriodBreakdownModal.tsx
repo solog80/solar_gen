@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { PeriodBreakdownResponse, PeriodItem } from '../types';
-import { getApiUrl } from '../apiConfig';
+import { getApiUrl, getDeviceHomeKey } from '../apiConfig';
 import {
   X,
   Calendar as CalendarIcon,
@@ -36,9 +36,7 @@ export const PeriodBreakdownModal: React.FC<PeriodBreakdownModalProps> = ({
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (plantName) {
-      setSelectedPlant(plantName);
-    }
+    setSelectedPlant(plantName || '');
   }, [plantName]);
 
   useEffect(() => {
@@ -49,7 +47,7 @@ export const PeriodBreakdownModal: React.FC<PeriodBreakdownModalProps> = ({
         const statusData = await res.json();
         if (statusData?.devices) {
           const unique = Array.from(
-            new Set(statusData.devices.map((d: any) => d.plant_name).filter(Boolean))
+            new Set(statusData.devices.map((d: any) => getDeviceHomeKey(d)).filter(Boolean))
           ) as string[];
           setPlantsList(unique);
         }

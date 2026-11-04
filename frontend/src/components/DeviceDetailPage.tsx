@@ -28,7 +28,7 @@ import { Line } from 'react-chartjs-2';
 import { DeviceItem, HistoryPoint, SavingsAnalytics, TelemetryResponse } from '../types';
 import { AnalyticsSummary } from './AnalyticsSummary';
 import { AnimatedEnergyFlow } from './AnimatedEnergyFlow';
-import { getApiUrl } from '../apiConfig';
+import { getApiUrl, getDeviceHomeKey } from '../apiConfig';
 
 ChartJS.register(
   CategoryScale,
@@ -52,9 +52,11 @@ export const DeviceDetailPage: React.FC<DeviceDetailPageProps> = ({ device, allD
   const [deviceAnalytics, setDeviceAnalytics] = useState<SavingsAnalytics | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  const homeKey = getDeviceHomeKey(device);
+
   const fetchDeviceAnalytics = async () => {
     try {
-      const res = await fetch(getApiUrl(`/api/analytics?sn=${encodeURIComponent(device.sn)}&plant=${encodeURIComponent(device.plant_name || '')}`));
+      const res = await fetch(getApiUrl(`/api/analytics?sn=${encodeURIComponent(device.sn)}&plant=${encodeURIComponent(homeKey)}`));
       const data: SavingsAnalytics = await res.json();
       setDeviceAnalytics(data);
     } catch (err) {
@@ -65,7 +67,7 @@ export const DeviceDetailPage: React.FC<DeviceDetailPageProps> = ({ device, allD
   const fetchDeviceHistory = async () => {
     try {
       setIsLoading(true);
-      const res = await fetch(getApiUrl(`/api/device/history?sn=${encodeURIComponent(device.sn)}&plant=${encodeURIComponent(device.plant_name || '')}`));
+      const res = await fetch(getApiUrl(`/api/device/history?sn=${encodeURIComponent(device.sn)}&plant=${encodeURIComponent(homeKey)}`));
       const data: HistoryPoint[] = await res.json();
       setDeviceHistory(data);
     } catch (err) {
@@ -79,7 +81,7 @@ export const DeviceDetailPage: React.FC<DeviceDetailPageProps> = ({ device, allD
   const [showBatteryModal, setShowBatteryModal] = useState(false);
 
   const plantDevices = (allDevices.length > 0 ? allDevices : [device]).filter(
-    (d) => !device.plant_name || d.plant_name === device.plant_name
+    (d) => getDeviceHomeKey(d) === homeKey
   );
   const bpUnits = plantDevices.filter((d) => d.type === 'BP').sort((a, b) => a.alias.localeCompare(b.alias));
   const batteryUnits = bpUnits.length > 0
@@ -93,8 +95,8 @@ export const DeviceDetailPage: React.FC<DeviceDetailPageProps> = ({ device, allD
 
   const isBattery = device.type === 'BP';
 
-  // Filter all PV contributing charge controllers (Inbuilt Inverter MPPT + External MPPTs)
-  const plantPvDevices = (allDevices.length > 0 ? allDevices : [device]).filter(
+  // Filter all PV contributing charge controllers strictly within this home/plant
+  const plantPvDevices = (plantDevices.length > 0 ? plantDevices : [device]).filter(
     (d) => d.type !== 'BP' && (d.pv_power_w > 0 || d.type === 'MT' || d.type === 'OG' || d.type === 'INV')
   );
 
@@ -113,8 +115,8 @@ export const DeviceDetailPage: React.FC<DeviceDetailPageProps> = ({ device, allD
   const loadPower = Math.round(device.load_power_w);
   const loadAmps = device.load_current_a || Math.round((loadPower / 230.0) * 10) / 10;
 
-  const primaryBp = (allDevices || []).find((d) => d.type === 'BP' && d.battery_soc_valid !== false && d.battery_soc > 0 && d.alias.toLowerCase().includes('1'))
-    || (allDevices || []).find((d) => d.type === 'BP' && d.battery_soc_valid !== false && d.battery_soc > 0);
+  const primaryBp = plantDevices.find((d) => d.type === 'BP' && d.battery_soc_valid !== false && d.battery_soc > 0 && d.alias.toLowerCase().includes('1'))
+    || plantDevices.find((d) => d.type === 'BP' && d.battery_soc_valid !== false && d.battery_soc > 0);
   const batterySoc = isBattery 
     ? Math.round(device.battery_soc) 
     : (primaryBp ? Math.round(primaryBp.battery_soc) : Math.round(device.battery_soc || 0));
@@ -122,8 +124,8 @@ export const DeviceDetailPage: React.FC<DeviceDetailPageProps> = ({ device, allD
     ? device.battery_soc_valid !== false
     : (primaryBp ? primaryBp.battery_soc_valid !== false : device.battery_soc_valid !== false);
 
-  const totalPlantBatPower = (allDevices || []).reduce((sum, d) => sum + (d.battery_power_w || 0), 0);
-  const batteryPower = (allDevices && allDevices.length > 1 && Math.abs(totalPlantBatPower) > 0)
+  const totalPlantBatPower = plantDevices.reduce((sum, d) => sum + (d.battery_power_w || 0), 0);
+  const batteryPower = (plantDevices.length > 1 && Math.abs(totalPlantBatPower) > 0)
     ? Math.round(totalPlantBatPower)
     : Math.round(device.battery_power_w || 0);
 
@@ -513,7 +515,7 @@ export const DeviceDetailPage: React.FC<DeviceDetailPageProps> = ({ device, allD
         onRefreshAnalytics={fetchDeviceAnalytics}
         deviceSn={device.sn}
         deviceName={device.alias}
-        plantName={device.plant_name}
+        plantName={homeKey}
       />
 
       {/* KPI Cards for This Dedicated Location Home */}
@@ -532,7 +534,13 @@ export const DeviceDetailPage: React.FC<DeviceDetailPageProps> = ({ device, allD
               <div>
                 <span className="block text-sm font-semibold text-gray-200">Solar PV Power</span>
                 <span className="text-xs text-gray-400 flex items-center gap-1">
-                  <span>{plantPvDevices.length > 1 ? `${plantPvDevices.length} Parallel MPPTs` : 'Array Generation'}</span>
+                  <span>
+                    {plantPvDevices.length > 1
+                      ? `${plantPvDevices.length} Parallel MPPTs`
+                      : device.pv_channels && device.pv_channels.length > 1
+                      ? `${device.pv_channels.length} Solar Channels`
+                      : 'Array Generation'}
+                  </span>
                   <ChevronRight className="w-3.5 h-3.5 text-amber-400 group-hover:translate-x-0.5 transition" />
                 </span>
               </div>
@@ -574,8 +582,8 @@ export const DeviceDetailPage: React.FC<DeviceDetailPageProps> = ({ device, allD
           </div>
           <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-white/5">
             <div>
-              <span className="text-gray-400 block text-[10px]">Output AC Volt</span>
-              <span className="font-mono font-semibold">230 V</span>
+              <span className="text-gray-400 block text-[10px]">Output Volt</span>
+              <span className="font-mono font-semibold">{device.load_voltage_v || 230} V</span>
             </div>
             <div>
               <span className="text-gray-400 block text-[10px]">Current (Amps)</span>
@@ -773,6 +781,42 @@ export const DeviceDetailPage: React.FC<DeviceDetailPageProps> = ({ device, allD
             </div>
           </div>
         </div>
+
+        {/* Delta ORION Extended Controller Counters (if present) */}
+        {(device.cumulative_solar_kwh || device.cumulative_load_kwh || device.battery_capacity_ah) && (
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-3 border-t border-white/10 text-xs font-mono">
+            {device.cumulative_solar_kwh != null && device.cumulative_solar_kwh > 0 && (
+              <div className="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+                <span className="block text-[10px] text-gray-400 uppercase font-sans">Lifetime Solar (Epvc)</span>
+                <span className="text-sm font-bold text-amber-400">{device.cumulative_solar_kwh.toLocaleString()} kWh</span>
+              </div>
+            )}
+            {device.cumulative_load_kwh != null && device.cumulative_load_kwh > 0 && (
+              <div className="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+                <span className="block text-[10px] text-gray-400 uppercase font-sans">Lifetime Load (Eload)</span>
+                <span className="text-sm font-bold text-cyan-400">{device.cumulative_load_kwh.toLocaleString()} kWh</span>
+              </div>
+            )}
+            {device.battery_capacity_ah != null && device.battery_capacity_ah > 0 && (
+              <div className="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+                <span className="block text-[10px] text-gray-400 uppercase font-sans">Battery Bank Capacity</span>
+                <span className="text-sm font-bold text-emerald-400">{device.battery_capacity_ah} Ah</span>
+              </div>
+            )}
+            {device.remaining_backup_min != null && device.remaining_backup_min > 0 && (
+              <div className="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+                <span className="block text-[10px] text-gray-400 uppercase font-sans">Est. Backup Time</span>
+                <span className="text-sm font-bold text-emerald-300">{device.remaining_backup_min} min</span>
+              </div>
+            )}
+            {device.gen_run_hours != null && device.gen_run_hours > 0 && (
+              <div className="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+                <span className="block text-[10px] text-gray-400 uppercase font-sans">GEN Total Run Hours</span>
+                <span className="text-sm font-bold text-purple-300">{device.gen_run_hours} h</span>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* PV MPPT Breakdown Modal */}
@@ -861,6 +905,29 @@ export const DeviceDetailPage: React.FC<DeviceDetailPageProps> = ({ device, allD
                           </span>
                         </div>
                       </div>
+
+                      {/* Sub-Channel Breakdown (e.g. Delta ORION PVC1 & PVC2) */}
+                      {dev.pv_channels && dev.pv_channels.length > 0 && (
+                        <div className="pt-2.5 border-t border-slate-800/80 space-y-2">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 block">
+                            Individual Solar Charge Controller Channels ({dev.pv_channels.length} Active)
+                          </span>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {dev.pv_channels.map((ch, idx) => (
+                              <div key={idx} className="bg-slate-900/80 border border-slate-800 rounded-lg p-2.5 text-xs font-mono space-y-1">
+                                <div className="flex items-center justify-between">
+                                  <span className="font-bold text-gray-200">{ch.name}</span>
+                                  <span className="text-amber-400 font-bold">{Math.round(ch.power_w)} W</span>
+                                </div>
+                                <div className="flex items-center justify-between text-[11px] text-gray-400">
+                                  <span>{ch.voltage_v} V</span>
+                                  <span className="text-amber-300">{ch.current_a} A</span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })

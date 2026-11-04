@@ -1,3 +1,12 @@
+export interface PvChannelItem {
+  name: string;
+  model: string;
+  status: string;
+  power_w: number;
+  voltage_v: number;
+  current_a: number;
+}
+
 export interface DeviceItem {
   sn: string;
   alias: string;
@@ -13,6 +22,7 @@ export interface DeviceItem {
   pv_current_a?: number;
   load_power_w: number;
   load_current_a?: number;
+  load_voltage_v?: number;
   battery_soc: number;
   battery_soc_valid?: boolean;
   battery_power_w: number;
@@ -20,6 +30,7 @@ export interface DeviceItem {
   battery_voltage_v?: number;
   grid_power_w?: number;
   grid_voltage_v?: number;
+  temperature_c?: number;
   collector_sn: string;
   firmware_version: string;
   plant_name: string;
@@ -34,6 +45,13 @@ export interface DeviceItem {
   soh_percent?: number;
   remaining_kwh?: number;
   heat_status?: string;
+  pv_channels?: PvChannelItem[];
+  cumulative_solar_kwh?: number;
+  cumulative_load_kwh?: number;
+  battery_capacity_ah?: number;
+  remaining_backup_min?: number;
+  gen_run_hours?: number;
+  active_alarms?: string[];
 }
 
 export interface TelemetryResponse {

@@ -151,8 +151,11 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
               className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-gray-100 focus:outline-none focus:border-emerald-500"
             >
               <option value="">All Plants (Unrestricted)</option>
+              <option value="Mutungo">Mutungo (Solo Home)</option>
+              <option value="Luzira">Luzira (Home)</option>
               <option value="Salt Media">Salt Media (Mubende)</option>
-              <option value="Solo Solar Energy">Solo Solar Energy (Mutungo)</option>
+              <option value="Omoro Premier">Omoro Premier (Delta ORION)</option>
+              <option value="Solo Solar Energy">Solo Solar Energy (Mutungo & Luzira)</option>
             </select>
           </div>
 

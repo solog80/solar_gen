@@ -12,13 +12,28 @@ import (
 	"time"
 
 	"felicity_solar_dashboard/pkg/db"
+	"felicity_solar_dashboard/pkg/delta"
 	"felicity_solar_dashboard/pkg/felicity"
 )
 
 const Port = 8085
 
 var client *felicity.Client
+var deltaClient *delta.Client
 var dbStore *db.Store
+
+func getCombinedTelemetry() felicity.TelemetryResponse {
+	telemetry := client.GetTelemetry()
+	if deltaClient != nil {
+		if deltaDev, ok := deltaClient.GetDevice(); ok || deltaDev.SN != "" {
+			telemetry = felicity.MergeAdditionalDevices(telemetry, deltaDev)
+			if ok {
+				telemetry.IsLive = true
+			}
+		}
+	}
+	return telemetry
+}
 
 func loadEnv(filename string) {
 	data, err := os.ReadFile(filename)
@@ -59,6 +74,7 @@ func main() {
 
 	pkgDir := filepath.Join(execDir, "pkg", "felicity")
 	client = felicity.NewClient(pkgDir)
+	deltaClient = delta.NewClient()
 
 	timescaleURL := os.Getenv("TIMESCALE_URL")
 	if timescaleURL == "" {
@@ -70,6 +86,7 @@ func main() {
 	if dbErr != nil {
 		log.Printf("[TimescaleDB] Connect error: %v", dbErr)
 	} else {
+		dbStore.SetDeltaClient(deltaClient)
 		log.Printf("[TimescaleDB] Successfully connected to database")
 		// Run initial 30-day historical backfill asynchronously
 		go func() {
@@ -83,13 +100,23 @@ func main() {
 		}()
 	}
 
+	// Background Delta ORION Live Poller (polls http://192.168.5.244 asynchronously every 60s)
+	go func() {
+		_, _ = deltaClient.RefreshLive()
+		ticker := time.NewTicker(1 * time.Minute)
+		defer ticker.Stop()
+		for range ticker.C {
+			_, _ = deltaClient.RefreshLive()
+		}
+	}()
+
 	// 24/7 Background Telemetry Poller (saves to TimescaleDB every 1 minute)
 	go func() {
 		ticker := time.NewTicker(1 * time.Minute)
 		defer ticker.Stop()
 		for range ticker.C {
 			if client.IsAuthenticated() || client.Login("", "") {
-				telemetry := client.GetTelemetry()
+				telemetry := getCombinedTelemetry()
 				if dbStore != nil && telemetry.IsLive {
 					_ = dbStore.SaveTelemetry(telemetry)
 				}
@@ -143,7 +170,7 @@ func handleStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	telemetry := client.GetTelemetry()
+	telemetry := getCombinedTelemetry()
 
 	if dbStore != nil && telemetry.IsLive {
 		_ = dbStore.SaveTelemetry(telemetry)
@@ -300,7 +327,7 @@ func handleHistory(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Always append/update latest point with live telemetry
-	live := client.GetTelemetry()
+	live := getCombinedTelemetry()
 	if plant != "" {
 		live = felicity.FilterTelemetryByPlant(live, plant)
 	}
@@ -344,7 +371,7 @@ func handleDeviceHistory(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	live := client.GetTelemetry()
+	live := getCombinedTelemetry()
 	if plant != "" {
 		live = felicity.FilterTelemetryByPlant(live, plant)
 		livePoint := felicity.HistoryPoint{

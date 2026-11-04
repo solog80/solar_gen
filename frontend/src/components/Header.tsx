@@ -5,6 +5,8 @@ import { TelemetryResponse, DashboardUser } from '../types';
 interface HeaderProps {
   telemetry: TelemetryResponse | null;
   currentUser: DashboardUser | null;
+  selectedPlant?: string;
+  onSelectPlant?: (plant: string) => void;
   onRefresh: () => void;
   onOpenConfig: () => void;
   onOpenUsersModal: () => void;
@@ -12,9 +14,19 @@ interface HeaderProps {
   isRefreshing: boolean;
 }
 
+const PLANT_OPTIONS = [
+  { label: 'All Plants', value: '' },
+  { label: 'Mutungo', value: 'Mutungo' },
+  { label: 'Luzira', value: 'Luzira' },
+  { label: 'Salt Media (Mubende)', value: 'Salt Media' },
+  { label: 'Omoro Premier (Delta)', value: 'Omoro Premier' },
+];
+
 export const Header: React.FC<HeaderProps> = ({
   telemetry,
   currentUser,
+  selectedPlant = '',
+  onSelectPlant,
   onRefresh,
   onOpenConfig,
   onOpenUsersModal,
@@ -24,9 +36,11 @@ export const Header: React.FC<HeaderProps> = ({
   const plantName = telemetry?.plant_info?.name || 'Solo Solar Energy';
   const totalDevices = telemetry?.plant_info?.total_devices || 3;
   const isLive = telemetry?.is_live || false;
+  const canSwitchPlant = !currentUser?.allowed_plant && !!onSelectPlant;
 
   return (
-    <header className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 pb-4 border-b border-white/10">
+    <header className="space-y-3 pb-4 border-b border-white/10">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4">
       <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-start">
         <div className="flex items-center gap-2.5 sm:gap-3">
           <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-500 flex items-center justify-center shrink-0 shadow-[0_0_20px_rgba(245,158,11,0.2)]">
@@ -115,6 +129,30 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
         </div>
       </div>
+      </div>
+
+      {/* Admin / Unrestricted User Plant Switcher */}
+      {canSwitchPlant && (
+        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+          <span className="text-[11px] font-semibold text-gray-400 mr-1 uppercase tracking-wider">Plant View:</span>
+          {PLANT_OPTIONS.map((opt) => {
+            const active = selectedPlant === opt.value;
+            return (
+              <button
+                key={opt.value || 'all'}
+                onClick={() => onSelectPlant(opt.value)}
+                className={`px-3 py-1 rounded-full text-xs font-semibold transition border ${
+                  active
+                    ? 'bg-amber-500/20 border-amber-500/50 text-amber-300 shadow-[0_0_10px_rgba(245,158,11,0.2)]'
+                    : 'bg-slate-900/70 border-slate-800 text-gray-400 hover:text-gray-200 hover:border-slate-700'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </header>
   );
 };

@@ -56,43 +56,62 @@ type DeviceSnapshotResponse struct {
 	Data    map[string]interface{} `json:"data"`
 }
 
+// PvChannelItem represents an individual MPPT / Solar Charge Controller channel on a multi-channel system (e.g. Delta ORION PVC1, PVC2).
+type PvChannelItem struct {
+	Name     string  `json:"name"`
+	Model    string  `json:"model"`
+	Status   string  `json:"status"`
+	PowerW   float64 `json:"power_w"`
+	VoltageV float64 `json:"voltage_v"`
+	CurrentA float64 `json:"current_a"`
+}
+
 // DeviceItem processed for frontend telemetry.
 type DeviceItem struct {
-	SN              string    `json:"sn"`
-	Alias           string    `json:"alias"`
-	Model           string    `json:"model"`
-	Type            string    `json:"type"`
-	TypeName        string    `json:"type_name"`
-	Status          string    `json:"status"`
-	RatedPowerKW    string    `json:"rated_power_kw"`
-	Country         string    `json:"country"`
-	TimeZone        string    `json:"timezone"`
-	PvPowerW        float64   `json:"pv_power_w"`
-	PvVoltageV      float64   `json:"pv_voltage_v"`
-	PvCurrentA      float64   `json:"pv_current_a"`
-	LoadPowerW      float64   `json:"load_power_w"`
-	LoadCurrentA    float64   `json:"load_current_a"`
-	BatterySoc      float64   `json:"battery_soc"`
-	BatterySocValid bool      `json:"battery_soc_valid"`
-	BatteryPowerW   float64   `json:"battery_power_w"`
-	BatteryCurrentA float64   `json:"battery_current_a"`
-	BatteryVoltageV float64   `json:"battery_voltage_v"`
-	GridPowerW      float64   `json:"grid_power_w"`
-	GridVoltageV    float64   `json:"grid_voltage_v"`
-	CollectorSN     string    `json:"collector_sn"`
-	FirmwareVersion string    `json:"firmware_version"`
-	PlantName       string    `json:"plant_name"`
-	PlantID         string    `json:"plant_id"`
-	ID              string    `json:"id"`
-	CellVoltages    []float64 `json:"cell_voltages,omitempty"`
-	CellTemps       []float64 `json:"cell_temperatures,omitempty"`
-	MaxCellVoltMV   float64   `json:"max_cell_voltage_mv,omitempty"`
-	MinCellVoltMV   float64   `json:"min_cell_voltage_mv,omitempty"`
-	MaxCellNum      int       `json:"max_cell_num,omitempty"`
-	MinCellNum      int       `json:"min_cell_num,omitempty"`
-	SOHPercent      float64   `json:"soh_percent,omitempty"`
-	RemainingKWh    float64   `json:"remaining_kwh,omitempty"`
-	HeatStatus      string    `json:"heat_status,omitempty"`
+	SN                 string          `json:"sn"`
+	Alias              string          `json:"alias"`
+	Model              string          `json:"model"`
+	Type               string          `json:"type"`
+	TypeName           string          `json:"type_name"`
+	Status             string          `json:"status"`
+	RatedPowerKW       string          `json:"rated_power_kw"`
+	Country            string          `json:"country"`
+	TimeZone           string          `json:"timezone"`
+	PvPowerW           float64         `json:"pv_power_w"`
+	PvVoltageV         float64         `json:"pv_voltage_v"`
+	PvCurrentA         float64         `json:"pv_current_a"`
+	LoadPowerW         float64         `json:"load_power_w"`
+	LoadCurrentA       float64         `json:"load_current_a"`
+	LoadVoltageV       float64         `json:"load_voltage_v,omitempty"`
+	BatterySoc         float64         `json:"battery_soc"`
+	BatterySocValid    bool            `json:"battery_soc_valid"`
+	BatteryPowerW      float64         `json:"battery_power_w"`
+	BatteryCurrentA    float64         `json:"battery_current_a"`
+	BatteryVoltageV    float64         `json:"battery_voltage_v"`
+	GridPowerW         float64         `json:"grid_power_w"`
+	GridVoltageV       float64         `json:"grid_voltage_v"`
+	TemperatureC       float64         `json:"temperature_c,omitempty"`
+	CollectorSN        string          `json:"collector_sn"`
+	FirmwareVersion    string          `json:"firmware_version"`
+	PlantName          string          `json:"plant_name"`
+	PlantID            string          `json:"plant_id"`
+	ID                 string          `json:"id"`
+	CellVoltages       []float64       `json:"cell_voltages,omitempty"`
+	CellTemps          []float64       `json:"cell_temperatures,omitempty"`
+	MaxCellVoltMV      float64         `json:"max_cell_voltage_mv,omitempty"`
+	MinCellVoltMV      float64         `json:"min_cell_voltage_mv,omitempty"`
+	MaxCellNum         int             `json:"max_cell_num,omitempty"`
+	MinCellNum         int             `json:"min_cell_num,omitempty"`
+	SOHPercent         float64         `json:"soh_percent,omitempty"`
+	RemainingKWh       float64         `json:"remaining_kwh,omitempty"`
+	HeatStatus         string          `json:"heat_status,omitempty"`
+	PvChannels         []PvChannelItem `json:"pv_channels,omitempty"`
+	CumulativeSolarKWh float64         `json:"cumulative_solar_kwh,omitempty"`
+	CumulativeLoadKWh  float64         `json:"cumulative_load_kwh,omitempty"`
+	BatteryCapacityAh  float64         `json:"battery_capacity_ah,omitempty"`
+	RemainingBackupMin float64         `json:"remaining_backup_min,omitempty"`
+	GenRunHours        float64         `json:"gen_run_hours,omitempty"`
+	ActiveAlarms       []string        `json:"active_alarms,omitempty"`
 }
 
 // TelemetryResponse returned by /api/status.

@@ -11,7 +11,7 @@ import { LoginModal } from './components/LoginModal';
 import { UserManagementModal } from './components/UserManagementModal';
 import { PowerChart } from './components/PowerChart';
 import { TelemetryResponse, HistoryPoint, DeviceItem, SavingsAnalytics, DashboardUser } from './types';
-import { getApiUrl } from './apiConfig';
+import { getApiUrl, filterTelemetryByPlant, matchesPlantFilter } from './apiConfig';
 
 const fallbackTelemetry: TelemetryResponse = {
   timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19),
@@ -162,6 +162,7 @@ export const App: React.FC = () => {
   const [history, setHistory] = useState<HistoryPoint[]>(fallbackHistory);
   const [analytics, setAnalytics] = useState<SavingsAnalytics | null>(fallbackAnalytics);
   const [selectedDevice, setSelectedDevice] = useState<DeviceItem | null>(null);
+  const [selectedPlant, setSelectedPlant] = useState<string>('');
   const [viewMode, setViewMode] = useState<'flow' | 'grid'>('flow');
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [isUsersOpen, setIsUsersOpen] = useState(false);
@@ -181,8 +182,10 @@ export const App: React.FC = () => {
     localStorage.removeItem('dash_token');
   };
 
+  const activePlant = currentUser?.allowed_plant || selectedPlant;
+
   const getPlantQueryParam = () => {
-    return currentUser?.allowed_plant ? `?plant=${encodeURIComponent(currentUser.allowed_plant)}` : '';
+    return activePlant ? `?plant=${encodeURIComponent(activePlant)}` : '';
   };
 
   const fetchTelemetry = async () => {
@@ -247,7 +250,7 @@ export const App: React.FC = () => {
       fetchAnalytics();
     }, 10000);
     return () => clearInterval(interval);
-  }, [token, currentUser?.allowed_plant]);
+  }, [token, activePlant]);
 
   // Auth Guard: Require Login if not authenticated
   if (!token || !currentUser) {
@@ -258,9 +261,13 @@ export const App: React.FC = () => {
     );
   }
 
+  // Strictly scope displayed telemetry to the active plant/home
+  const scopedTelemetry = filterTelemetryByPlant(telemetry, activePlant);
+
   // If a device page is opened (e.g. Mutungo or Luzira), render dedicated single-home page
   const currentDevice = selectedDevice 
-    ? telemetry?.devices.find((d) => d.sn === selectedDevice.sn) || selectedDevice
+    ? scopedTelemetry?.devices.find((d) => d.sn === selectedDevice.sn) ||
+      (matchesPlantFilter(selectedDevice, activePlant) ? selectedDevice : null)
     : null;
 
   if (currentDevice) {
@@ -276,13 +283,13 @@ export const App: React.FC = () => {
         {isBattery ? (
           <BatteryDetailPage
             device={currentDevice}
-            allDevices={telemetry?.devices || []}
+            allDevices={scopedTelemetry?.devices || []}
             onBack={() => setSelectedDevice(null)}
           />
         ) : (
           <DeviceDetailPage
             device={currentDevice}
-            allDevices={telemetry?.devices || []}
+            allDevices={scopedTelemetry?.devices || []}
             onBack={() => setSelectedDevice(null)}
           />
         )}
@@ -293,8 +300,13 @@ export const App: React.FC = () => {
   return (
     <div className="max-w-7xl mx-auto p-3 sm:p-6 space-y-4 sm:space-y-6">
       <Header
-        telemetry={telemetry}
+        telemetry={scopedTelemetry}
         currentUser={currentUser}
+        selectedPlant={selectedPlant}
+        onSelectPlant={(plant) => {
+          setSelectedPlant(plant);
+          setSelectedDevice(null);
+        }}
         onRefresh={() => {
           fetchTelemetry();
           fetchHistory();
@@ -307,13 +319,14 @@ export const App: React.FC = () => {
       />
 
       <PlantSummary
-        telemetry={telemetry}
+        telemetry={scopedTelemetry}
         onSelectDevice={(dev) => setSelectedDevice(dev)}
       />
 
       <AnalyticsSummary
         analytics={analytics}
         onRefreshAnalytics={fetchAnalytics}
+        plantName={activePlant}
       />
 
       {/* Individual Devices Section */}
@@ -324,7 +337,7 @@ export const App: React.FC = () => {
         </div>
 
         <DeviceGrid
-          devices={telemetry?.devices || []}
+          devices={scopedTelemetry?.devices || []}
           onSelectDevice={(device) => setSelectedDevice(device)}
         />
       </section>
@@ -334,7 +347,7 @@ export const App: React.FC = () => {
       {/* Footer */}
       <footer className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-white/10 text-xs text-gray-400">
         <div>
-          Plant Name: <strong className="text-gray-200">{telemetry?.plant_info?.name || 'Solo Solar Energy'}</strong>
+          Plant Name: <strong className="text-gray-200">{scopedTelemetry?.plant_info?.name || 'Solo Solar Energy'}</strong>
         </div>
         <div>
           Logged in User: <strong className="text-emerald-400">{currentUser.username} ({currentUser.role})</strong>

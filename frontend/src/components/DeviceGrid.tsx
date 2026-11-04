@@ -69,7 +69,11 @@ export const DeviceGrid: React.FC<DeviceGridProps> = ({ devices, onSelectDevice 
                 </span>
               </div>
               <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full border ${tagClass}`}>
-                {isBattery ? 'Battery Pack' : `Inverter ${device.model}`}
+                {isBattery
+                  ? 'Battery Pack'
+                  : device.model.toLowerCase().includes('delta')
+                  ? 'Delta ORION System'
+                  : `Inverter ${device.model}`}
               </span>
             </div>
 

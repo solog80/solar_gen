@@ -201,7 +201,15 @@ export const PlantSummary: React.FC<PlantSummaryProps> = ({ telemetry, onSelectD
               <div>
                 <span className="block text-xs sm:text-sm font-semibold text-gray-200">Total Solar Generation</span>
                 <span className="text-[10px] sm:text-xs text-gray-400 flex items-center gap-1">
-                  <span>{pvContributors.length > 1 ? `${pvContributors.length} Parallel Contributors` : 'Combined Array Yield'}</span>
+                  <span>
+                    {pvContributors.length > 1
+                      ? `${pvContributors.length} Parallel Contributors`
+                      : pvContributors[0]?.pv_channels && pvContributors[0].pv_channels.length > 1
+                      ? `${pvContributors[0].pv_channels.length} Solar Channels (${pvContributors[0].alias})`
+                      : pvContributors.length === 1
+                      ? `1 Controller (${pvContributors[0].alias})`
+                      : 'Combined Array Yield'}
+                  </span>
                   <ChevronRight className="w-3 h-3 text-amber-400 group-hover:translate-x-0.5 transition" />
                 </span>
               </div>
@@ -428,6 +436,29 @@ export const PlantSummary: React.FC<PlantSummaryProps> = ({ telemetry, onSelectD
                           </span>
                         </div>
                       </div>
+
+                      {/* Sub-Channel Breakdown (e.g. Delta ORION PVC1 & PVC2) */}
+                      {dev.pv_channels && dev.pv_channels.length > 0 && (
+                        <div className="pt-2.5 border-t border-slate-800/80 space-y-2">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 block">
+                            Individual Solar Charge Controller Channels ({dev.pv_channels.length} Active)
+                          </span>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {dev.pv_channels.map((ch, idx) => (
+                              <div key={idx} className="bg-slate-900/80 border border-slate-800 rounded-lg p-2.5 text-xs font-mono space-y-1">
+                                <div className="flex items-center justify-between">
+                                  <span className="font-bold text-gray-200">{ch.name}</span>
+                                  <span className="text-amber-400 font-bold">{Math.round(ch.power_w)} W</span>
+                                </div>
+                                <div className="flex items-center justify-between text-[11px] text-gray-400">
+                                  <span>{ch.voltage_v} V</span>
+                                  <span className="text-amber-300">{ch.current_a} A</span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"felicity_solar_dashboard/pkg/delta"
 	"felicity_solar_dashboard/pkg/felicity"
 	_ "github.com/lib/pq"
 )
@@ -18,6 +19,7 @@ import (
 type Store struct {
 	db          *sql.DB
 	client      *felicity.Client
+	deltaClient *delta.Client
 	lastSaved   map[string]time.Time
 	lastSavedMu sync.Mutex
 
@@ -107,6 +109,10 @@ func NewStore(connStr string, client *felicity.Client) (*Store, error) {
 	return store, nil
 }
 
+func (s *Store) SetDeltaClient(dc *delta.Client) {
+	s.deltaClient = dc
+}
+
 type DashboardUser struct {
 	ID           int       `json:"id"`
 	Username     string    `json:"username"`
@@ -162,13 +168,14 @@ func (s *Store) InitSchema() {
 	s.seedTariffs()
 
 	// Seed default admin and plant-restricted accounts
-	log.Println("[TimescaleDB] Seeding default dashboard users (solo, viewer, saltmedia)...")
+	log.Println("[TimescaleDB] Seeding default dashboard users (solo, viewer, saltmedia, omoro)...")
 	_, _ = s.db.Exec(`
 		DELETE FROM dashboard_users WHERE username = 'admin';
 		INSERT INTO dashboard_users (username, password_hash, role, allowed_plant) VALUES 
 		('solo', 'solo2026', 'admin', ''),
 		('viewer', 'viewer123', 'viewer', ''),
-		('saltmedia', 'saltmedia2026', 'viewer', 'Salt Media')
+		('saltmedia', 'saltmedia2026', 'viewer', 'Salt Media'),
+		('omoro', 'omoro2026', 'viewer', 'Omoro Premier')
 		ON CONFLICT (username) DO UPDATE SET allowed_plant = EXCLUDED.allowed_plant;
 	`)
 }
@@ -372,6 +379,16 @@ func (s *Store) BackfillHistory(days int) (int, error) {
 	totalInserted := 0
 	now := time.Now()
 
+	// Backfill Omoro Delta ORION CSV logs (year >= 2020) first so it completes immediately
+	if s.deltaClient != nil {
+		deltaInserted, deltaErr := s.BackfillDeltaHistory(2020)
+		if deltaErr != nil {
+			log.Printf("[TimescaleDB] Delta ORION CSV backfill warning: %v", deltaErr)
+		} else {
+			totalInserted += deltaInserted
+		}
+	}
+
 	for _, dev := range devices {
 		if dev.DeviceSN == "" {
 			continue
@@ -463,12 +480,73 @@ func (s *Store) BackfillHistory(days int) (int, error) {
 	return totalInserted, nil
 }
 
+func (s *Store) BackfillDeltaHistory(minYear int) (int, error) {
+	if s.db == nil || s.deltaClient == nil {
+		return 0, fmt.Errorf("database disconnected or delta client unavailable")
+	}
+
+	rows, err := s.deltaClient.FetchMeasurementsCSVRows(minYear)
+	if err != nil {
+		return 0, err
+	}
+	if len(rows) == 0 {
+		return 0, nil
+	}
+
+	const batchSize = 500
+	inserted := 0
+
+	for start := 0; start < len(rows); start += batchSize {
+		end := start + batchSize
+		if end > len(rows) {
+			end = len(rows)
+		}
+		chunk := rows[start:end]
+
+		var sb strings.Builder
+		sb.WriteString("INSERT INTO felicity_solar_telemetry (time, device_sn, alias, pv_power_w, load_power_w, battery_soc, battery_power_w, grid_power_w) VALUES ")
+		args := make([]interface{}, 0, len(chunk)*8)
+
+		for i, r := range chunk {
+			if i > 0 {
+				sb.WriteString(", ")
+			}
+			base := i * 8
+			fmt.Fprintf(&sb, "($%d, $%d, $%d, $%d, $%d, $%d, $%d, $%d)",
+				base+1, base+2, base+3, base+4, base+5, base+6, base+7, base+8)
+			args = append(args, r.Time, r.DeviceSN, r.Alias, r.PvPowerW, r.LoadPowerW, r.BatterySoc, r.BatteryPowerW, r.GridPowerW)
+		}
+
+		sb.WriteString(` ON CONFLICT (time, device_sn) DO UPDATE SET
+			pv_power_w = EXCLUDED.pv_power_w,
+			load_power_w = EXCLUDED.load_power_w,
+			battery_soc = EXCLUDED.battery_soc,
+			battery_power_w = EXCLUDED.battery_power_w,
+			grid_power_w = EXCLUDED.grid_power_w`)
+
+		if _, err := s.db.Exec(sb.String(), args...); err != nil {
+			log.Printf("[TimescaleDB] Batch insert error at offset %d: %v", start, err)
+			continue
+		}
+		inserted += len(chunk)
+	}
+
+	log.Printf("[TimescaleDB] Delta ORION CSV backfill completed: %d records (>= %d) synced in batches.", inserted, minYear)
+	return inserted, nil
+}
+
 // telemetryWhere is the shared analytics filter. Placeholders:
 // $1 = device SN (optional), $2 = start date, $3 = end date, $4 = plant (optional).
 const telemetryWhere = `($4 != '' OR $1 = '' OR device_sn = $1)
 				  AND ($2 = '' OR time >= $2::timestamp)
 				  AND ($3 = '' OR time <= ($3::timestamp + INTERVAL '1 day'))
-				  AND ($4 = '' OR (LOWER($4) LIKE '%salt%' AND (alias ILIKE '%mubende%' OR alias ILIKE '%salt%')) OR (LOWER($4) LIKE '%solo%' AND (alias ILIKE '%mutungo%' OR alias ILIKE '%luzira%' OR alias ILIKE '%solo%')) OR (alias ILIKE '%' || $4 || '%'))`
+				  AND ($4 = ''
+				    OR (LOWER($4) LIKE '%mutungo%' AND alias ILIKE '%mutungo%')
+				    OR (LOWER($4) LIKE '%luzira%' AND alias ILIKE '%luzira%')
+				    OR ((LOWER($4) LIKE '%omoro%' OR LOWER($4) LIKE '%delta%') AND (alias ILIKE '%omoro%' OR alias ILIKE '%delta%' OR device_sn = '220000000001013543'))
+				    OR ((LOWER($4) LIKE '%salt%' OR LOWER($4) LIKE '%mubende%') AND (alias ILIKE '%mubende%' OR alias ILIKE '%salt%'))
+				    OR (LOWER($4) LIKE '%solo%' AND LOWER($4) NOT LIKE '%mutungo%' AND (alias ILIKE '%mutungo%' OR alias ILIKE '%luzira%' OR alias ILIKE '%solo%'))
+				    OR (alias ILIKE '%' || $4 || '%'))`
 
 // Energy accounting per plant interval, shared by the analytics + breakdown queries.
 // Devices sharing a save timestamp are summed first (per_time); each interval is then
@@ -710,7 +788,13 @@ func (s *Store) Get24HourHistory(deviceSN string, plant string) ([]felicity.Hist
 				MAX(t.grid_power_w) AS dev_grid_power
 			FROM felicity_solar_telemetry t
 			WHERE ($1 = '' OR t.device_sn = $1)
-			  AND ($2 = '' OR (LOWER($2) LIKE '%salt%' AND (t.alias ILIKE '%mubende%' OR t.alias ILIKE '%salt%')) OR (LOWER($2) LIKE '%solo%' AND (t.alias ILIKE '%mutungo%' OR t.alias ILIKE '%luzira%' OR t.alias ILIKE '%solo%')) OR (t.alias ILIKE '%' || $2 || '%'))
+			  AND ($2 = ''
+			    OR (LOWER($2) LIKE '%mutungo%' AND t.alias ILIKE '%mutungo%')
+			    OR (LOWER($2) LIKE '%luzira%' AND t.alias ILIKE '%luzira%')
+			    OR ((LOWER($2) LIKE '%omoro%' OR LOWER($2) LIKE '%delta%') AND (t.alias ILIKE '%omoro%' OR t.alias ILIKE '%delta%' OR t.device_sn = '220000000001013543'))
+			    OR ((LOWER($2) LIKE '%salt%' OR LOWER($2) LIKE '%mubende%') AND (t.alias ILIKE '%mubende%' OR t.alias ILIKE '%salt%'))
+			    OR (LOWER($2) LIKE '%solo%' AND LOWER($2) NOT LIKE '%mutungo%' AND (t.alias ILIKE '%mutungo%' OR t.alias ILIKE '%luzira%' OR t.alias ILIKE '%solo%'))
+			    OR (t.alias ILIKE '%' || $2 || '%'))
 			GROUP BY date_trunc('hour', t.time), t.device_sn
 		)
 		SELECT 
