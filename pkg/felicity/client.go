@@ -442,6 +442,22 @@ func EstimateSOCFromVoltage(model string, packVoltage float64) (float64, bool) {
 	return interpolateCurve(curve, packVoltage/float64(spec.CellCount))
 }
 
+// snapshotIsStale reports whether a device snapshot's data timestamp (dataTimeStr,
+// EAT) is older than the freshness window. Offline devices - e.g. an external
+// MPPT charge controller that sleeps at night - keep returning their last cached
+// snapshot, which otherwise shows phantom PV/battery output after dark.
+func snapshotIsStale(snap map[string]interface{}) bool {
+	raw, ok := snap["dataTimeStr"].(string)
+	if !ok || raw == "" {
+		return false
+	}
+	t, err := time.ParseInLocation("2006-01-02 15:04:05", raw, EATLocation)
+	if err != nil {
+		return false
+	}
+	return time.Since(t) > 15*time.Minute
+}
+
 func (c *Client) GetTelemetry() TelemetryResponse {
 	if c.IsAuthenticated() || c.Login("", "") {
 		rawDevices := c.FetchDevices()
@@ -762,6 +778,16 @@ func (c *Client) GetTelemetry() TelemetryResponse {
 					typeName := "Hybrid Solar Inverter"
 					if dev.DeviceType == "BP" {
 						typeName = "Lithium Battery Pack"
+					}
+
+					// Stale snapshot (device offline / cached): don't report phantom PV or
+					// the battery flow derived from it.
+					if snapshotIsStale(snap) {
+						devPV = 0
+						devVPV = 0
+						devPVCurrent = 0
+						devBatPower = 0
+						devBatCurrent = 0
 					}
 
 					deviceItems = append(deviceItems, DeviceItem{
