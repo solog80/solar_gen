@@ -1033,6 +1033,8 @@ func (c *Client) GetTelemetry() TelemetryResponse {
 			}
 			resp.System.HealthStatus = "Optimal"
 			resp.Devices = deviceItems
+			resp.StaleDevices = collectStaleDevices(deviceItems)
+			resp.StaleDeviceCount = len(resp.StaleDevices)
 
 			return resp
 		}
@@ -1380,5 +1382,24 @@ func FilterTelemetryByPlant(t TelemetryResponse, plantFilter string) TelemetryRe
 
 	recomputeAggregates(&t, filtered)
 	t.PlantInfo.Name = plantFilter
+	t.StaleDevices = collectStaleDevices(filtered)
+	t.StaleDeviceCount = len(t.StaleDevices)
 	return t
+}
+
+// collectStaleDevices builds the plant-level stale/offline rollup from a set of
+// device items (those whose cached snapshot is older than the freshness window).
+func collectStaleDevices(devices []DeviceItem) []StaleDevice {
+	var stale []StaleDevice
+	for _, d := range devices {
+		if d.DataStale {
+			stale = append(stale, StaleDevice{
+				Alias:    d.Alias,
+				SN:       d.SN,
+				AgeMin:   d.DataAgeMin,
+				DataTime: d.DataTime,
+			})
+		}
+	}
+	return stale
 }

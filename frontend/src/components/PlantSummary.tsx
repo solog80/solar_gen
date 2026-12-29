@@ -28,6 +28,7 @@ export const PlantSummary: React.FC<PlantSummaryProps> = ({ telemetry, onSelectD
 
   const batterySoc = Math.round(telemetry?.battery?.soc_percent || 0);
   const batterySocValid = telemetry?.battery?.soc_valid !== false;
+  const staleDevices = telemetry?.stale_devices || [];
   const batteryPower = Math.round(telemetry?.battery?.power_w || 0);
   const batteryVoltage = telemetry?.battery?.voltage_v || 53.5;
   const batteryAmps = batteryVoltage > 0 ? Math.round((Math.abs(batteryPower) / batteryVoltage) * 10) / 10 : 0;
@@ -186,6 +187,25 @@ export const PlantSummary: React.FC<PlantSummaryProps> = ({ telemetry, onSelectD
 
   return (
     <>
+      {staleDevices.length > 0 && (
+        <div className="glass-card p-3 border border-amber-500/30 bg-amber-500/10 text-amber-300 text-xs flex items-start gap-2">
+          <span className="mt-1 w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+          <span>
+            <strong>
+              {staleDevices.length} device{staleDevices.length > 1 ? 's' : ''} stale/offline:
+            </strong>{' '}
+            {staleDevices
+              .map(
+                (d) =>
+                  `${d.alias} (last seen ${
+                    d.age_min >= 60 ? `${Math.floor(d.age_min / 60)}h` : `${d.age_min}m`
+                  } ago)`
+              )
+              .join(', ')}{' '}
+            — their data is excluded from the plant totals.
+          </span>
+        </div>
+      )}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
         
         {/* Solar Card (Clickable to open breakdown modal) */}

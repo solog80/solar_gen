@@ -35,6 +35,13 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const plantName = telemetry?.plant_info?.name || 'Solo Solar Energy';
   const totalDevices = telemetry?.plant_info?.total_devices || 3;
+  const staleCount = telemetry?.stale_device_count || 0;
+  const staleDevices = telemetry?.stale_devices || [];
+  const staleTitle = staleDevices.length
+    ? staleDevices
+        .map((d) => `${d.alias} (${d.age_min >= 60 ? `${Math.floor(d.age_min / 60)}h` : `${d.age_min}m`} ago)`)
+        .join(', ')
+    : undefined;
   const isLive = telemetry?.is_live || false;
   const canSwitchPlant = !currentUser?.allowed_plant && !!onSelectPlant;
 
@@ -52,6 +59,15 @@ export const Header: React.FC<HeaderProps> = ({
               <span className="text-[10px] sm:text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400">
                 {totalDevices} Devices
               </span>
+              {staleCount > 0 && (
+                <span
+                  className="text-[10px] sm:text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 flex items-center gap-1"
+                  title={staleTitle}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                  {staleCount} stale
+                </span>
+              )}
             </h1>
             <p className="text-[11px] sm:text-xs text-gray-400">Multi-User Energy Analytics Dashboard</p>
           </div>

@@ -117,6 +117,14 @@ type DeviceItem struct {
 	ActiveAlarms       []string        `json:"active_alarms,omitempty"`
 }
 
+// StaleDevice summarizes an offline / cached device in a plant rollup.
+type StaleDevice struct {
+	Alias    string `json:"alias"`
+	SN       string `json:"sn"`
+	AgeMin   int    `json:"age_min"`
+	DataTime string `json:"data_time,omitempty"`
+}
+
 // TelemetryResponse returned by /api/status.
 type TelemetryResponse struct {
 	Timestamp  string `json:"timestamp"`
@@ -127,7 +135,9 @@ type TelemetryResponse struct {
 		TotalDevices int    `json:"total_devices"`
 		Status       string `json:"status"`
 	} `json:"plant_info"`
-	Solar struct {
+	StaleDeviceCount int           `json:"stale_device_count"`
+	StaleDevices     []StaleDevice `json:"stale_devices,omitempty"`
+	Solar            struct {
 		PowerW   float64 `json:"power_w"`
 		VoltageV float64 `json:"voltage_v"`
 		CurrentA float64 `json:"current_a"`

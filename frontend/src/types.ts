@@ -57,6 +57,13 @@ export interface DeviceItem {
   active_alarms?: string[];
 }
 
+export interface StaleDevice {
+  alias: string;
+  sn: string;
+  age_min: number;
+  data_time?: string;
+}
+
 export interface TelemetryResponse {
   timestamp: string;
   is_live: boolean;
@@ -66,6 +73,8 @@ export interface TelemetryResponse {
     total_devices: number;
     status: string;
   };
+  stale_device_count?: number;
+  stale_devices?: StaleDevice[];
   solar: {
     power_w: number;
     voltage_v: number;
