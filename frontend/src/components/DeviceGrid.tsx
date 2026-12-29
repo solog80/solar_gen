@@ -67,6 +67,18 @@ export const DeviceGrid: React.FC<DeviceGridProps> = ({ devices, onSelectDevice 
                 <span className="font-mono text-xs text-gray-400 block mt-0.5">
                   SN: {device.sn}
                 </span>
+                {device.data_stale && (
+                  <span
+                    className="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full border bg-amber-500/20 border-amber-500/40 text-amber-300"
+                    title={`Last data: ${device.data_time || 'unknown'}`}
+                  >
+                    Stale · last seen{' '}
+                    {device.data_age_min && device.data_age_min >= 60
+                      ? `${Math.floor(device.data_age_min / 60)}h`
+                      : `${device.data_age_min ?? 0}m`}{' '}
+                    ago
+                  </span>
+                )}
               </div>
               <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full border ${tagClass}`}>
                 {isBattery

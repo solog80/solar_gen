@@ -36,6 +36,9 @@ export interface DeviceItem {
   plant_name: string;
   plant_id: string;
   id: string;
+  data_stale?: boolean;
+  data_time?: string;
+  data_age_min?: number;
   cell_voltages?: number[];
   cell_temperatures?: number[];
   max_cell_voltage_mv?: number;

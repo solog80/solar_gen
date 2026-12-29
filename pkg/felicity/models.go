@@ -96,6 +96,9 @@ type DeviceItem struct {
 	PlantName          string          `json:"plant_name"`
 	PlantID            string          `json:"plant_id"`
 	ID                 string          `json:"id"`
+	DataStale          bool            `json:"data_stale"`
+	DataTime           string          `json:"data_time,omitempty"`
+	DataAgeMin         int             `json:"data_age_min,omitempty"`
 	CellVoltages       []float64       `json:"cell_voltages,omitempty"`
 	CellTemps          []float64       `json:"cell_temperatures,omitempty"`
 	MaxCellVoltMV      float64         `json:"max_cell_voltage_mv,omitempty"`

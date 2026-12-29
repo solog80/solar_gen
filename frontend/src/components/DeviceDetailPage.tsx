@@ -446,6 +446,18 @@ export const DeviceDetailPage: React.FC<DeviceDetailPageProps> = ({ device, allD
             }`}>
               {isBattery ? 'Lithium Battery Pack' : `Inverter ${device.model}`}
             </span>
+            {device.data_stale && (
+              <span
+                className="text-xs font-bold px-2.5 py-0.5 rounded-full border bg-amber-500/20 border-amber-500/40 text-amber-300"
+                title={`Last data: ${device.data_time || 'unknown'}`}
+              >
+                Stale · last seen{' '}
+                {device.data_age_min && device.data_age_min >= 60
+                  ? `${Math.floor(device.data_age_min / 60)}h`
+                  : `${device.data_age_min ?? 0}m`}{' '}
+                ago
+              </span>
+            )}
           </h1>
         </div>
 

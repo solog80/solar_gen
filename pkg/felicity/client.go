@@ -442,17 +442,26 @@ func EstimateSOCFromVoltage(model string, packVoltage float64) (float64, bool) {
 	return interpolateCurve(curve, packVoltage/float64(spec.CellCount))
 }
 
+// snapshotDataTime parses the snapshot's data timestamp (dataTimeStr, EAT).
+func snapshotDataTime(snap map[string]interface{}) (time.Time, bool) {
+	raw, ok := snap["dataTimeStr"].(string)
+	if !ok || raw == "" {
+		return time.Time{}, false
+	}
+	t, err := time.ParseInLocation("2006-01-02 15:04:05", raw, EATLocation)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return t, true
+}
+
 // snapshotIsStale reports whether a device snapshot's data timestamp (dataTimeStr,
 // EAT) is older than the freshness window. Offline devices - e.g. an external
 // MPPT charge controller that sleeps at night - keep returning their last cached
 // snapshot, which otherwise shows phantom PV/battery output after dark.
 func snapshotIsStale(snap map[string]interface{}) bool {
-	raw, ok := snap["dataTimeStr"].(string)
-	if !ok || raw == "" {
-		return false
-	}
-	t, err := time.ParseInLocation("2006-01-02 15:04:05", raw, EATLocation)
-	if err != nil {
+	t, ok := snapshotDataTime(snap)
+	if !ok {
 		return false
 	}
 	return time.Since(t) > 15*time.Minute
@@ -531,6 +540,15 @@ func (c *Client) GetTelemetry() TelemetryResponse {
 				devLoadFreq := 50.0
 
 				if snap != nil {
+					snapTime, hasSnapTime := snapshotDataTime(snap)
+					snapStale := hasSnapTime && time.Since(snapTime) > 15*time.Minute
+					snapTimeStr := ""
+					snapAgeMin := 0
+					if hasSnapTime {
+						snapTimeStr = snapTime.Format("2006-01-02 15:04:05")
+						snapAgeMin = int(time.Since(snapTime).Minutes())
+					}
+
 					// Parse PV Power
 					if v, ok := snap["pvTotalPower"]; ok && v != nil {
 						devPV = parseFloat(v)
@@ -782,7 +800,7 @@ func (c *Client) GetTelemetry() TelemetryResponse {
 
 					// Stale snapshot (device offline / cached): don't report phantom PV or
 					// the battery flow derived from it.
-					if snapshotIsStale(snap) {
+					if snapStale {
 						devPV = 0
 						devVPV = 0
 						devPVCurrent = 0
@@ -819,6 +837,9 @@ func (c *Client) GetTelemetry() TelemetryResponse {
 						PlantName:       dev.PlantName,
 						PlantID:         dev.PlantID,
 						ID:              dev.ID,
+						DataStale:       snapStale,
+						DataTime:        snapTimeStr,
+						DataAgeMin:      snapAgeMin,
 						CellVoltages:    cellVolts,
 						CellTemps:       cellTemps,
 						MaxCellVoltMV:   maxCellMV,

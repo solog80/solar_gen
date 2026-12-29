@@ -25,6 +25,18 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({ device, onClose }) => 
             <div>
               <h3 className="text-xl font-bold text-gray-100">{device.alias}</h3>
               <span className="font-mono text-xs text-gray-400">Serial Number: {device.sn}</span>
+              {device.data_stale && (
+                <span
+                  className="ml-2 text-[10px] font-bold px-2 py-0.5 rounded-full border bg-amber-500/20 border-amber-500/40 text-amber-300"
+                  title={`Last data: ${device.data_time || 'unknown'}`}
+                >
+                  Stale · last seen{' '}
+                  {device.data_age_min && device.data_age_min >= 60
+                    ? `${Math.floor(device.data_age_min / 60)}h`
+                    : `${device.data_age_min ?? 0}m`}{' '}
+                  ago
+                </span>
+              )}
             </div>
           </div>
           <button
