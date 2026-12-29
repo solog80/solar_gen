@@ -25,11 +25,8 @@ var dbStore *db.Store
 func getCombinedTelemetry() felicity.TelemetryResponse {
 	telemetry := client.GetTelemetry()
 	if deltaClient != nil {
-		if deltaDev, ok := deltaClient.GetDevice(); ok || deltaDev.SN != "" {
+		if deltaDev, ok := deltaClient.GetDevice(); ok {
 			telemetry = felicity.MergeAdditionalDevices(telemetry, deltaDev)
-			if ok {
-				telemetry.IsLive = true
-			}
 		}
 	}
 	return telemetry
@@ -234,12 +231,12 @@ func handleBreakdown(w http.ResponseWriter, r *http.Request) {
 		"period": "daily",
 		"items": []map[string]interface{}{
 			{
-				"period_label":      "Today",
-				"solar_kwh":         54.77,
-				"load_kwh":          17.69,
-				"grid_kwh":          0.0,
-				"savings_ugx":       48748.0,
-				"savings_usd":       13.18,
+				"period_label":     "Today",
+				"solar_kwh":        54.77,
+				"load_kwh":         17.69,
+				"grid_kwh":         0.0,
+				"savings_ugx":      48748.0,
+				"savings_usd":      13.18,
 				"self_sufficiency": 100.0,
 			},
 		},

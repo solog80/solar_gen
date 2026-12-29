@@ -74,62 +74,8 @@ func NewClient() *Client {
 		},
 	}
 
-	// Seed initial cached snapshot so the device appears immediately on startup while the first poll runs
-	c.lastDevice = &felicity.DeviceItem{
-		SN:                 c.DeviceSN,
-		Alias:              "Omoro Delta ORION",
-		Model:              "Delta ORION TPS1020023A",
-		Type:               "OG",
-		TypeName:           "Delta DC Solar Power System",
-		Status:             "NM",
-		RatedPowerKW:       "6",
-		Country:            "Uganda",
-		TimeZone:           "UTC+03:00",
-		PvPowerW:           3025.0,
-		PvVoltageV:         54.9,
-		PvCurrentA:         55.1,
-		LoadPowerW:         518.0,
-		LoadCurrentA:       9.5,
-		LoadVoltageV:       54.5,
-		BatterySoc:         48.0,
-		BatterySocValid:    true,
-		BatteryPowerW:      -2507.0,
-		BatteryCurrentA:    47.2,
-		BatteryVoltageV:    54.5,
-		GridPowerW:         0.0,
-		GridVoltageV:       0.0,
-		TemperatureC:       30.9,
-		CollectorSN:        "ORION-SW-V7.80B34",
-		FirmwareVersion:    "V7.80B34",
-		PlantName:          c.PlantName,
-		PlantID:            "PLANT-OMORO-PREMIER",
-		ID:                 "DELTA-ORION-OMORO",
-		RemainingKWh:       6.5,
-		CumulativeSolarKWh: 20503.0,
-		CumulativeLoadKWh:  19764.2,
-		BatteryCapacityAh:  250.0,
-		RemainingBackupMin: 623.0,
-		GenRunHours:        3442.6,
-		PvChannels: []felicity.PvChannelItem{
-			{
-				Name:     "PVC1 (SSM1 MC A12)",
-				Model:    "Delta SSM Solar Module #1",
-				Status:   "Online",
-				PowerW:   1476.5,
-				VoltageV: 54.89,
-				CurrentA: 26.9,
-			},
-			{
-				Name:     "PVC2 (SSM2 MC A13)",
-				Model:    "Delta SSM Solar Module #2",
-				Status:   "Online",
-				PowerW:   1547.9,
-				VoltageV: 54.89,
-				CurrentA: 28.2,
-			},
-		},
-	}
-
+	// Leave lastDevice nil until the first successful live poll so we never serve
+	// fabricated values as if they were real telemetry.
 	return c
 }
 
